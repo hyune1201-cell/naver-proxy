@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>블로그 트렌드 분석기</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, sans-serif; background: #f5f5f5; color: #111; }
+.wrap { max-width: 700px; margin: 0 auto; padding: 2rem 1rem; }
+.header { margin-bottom: 1.5rem; }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; background: #d1fae5; color: #065f46; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
+h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+.sub { font-size: 13px; color: #666; }
+.search-row { display: flex; gap: 8px; margin-bottom: 1.5rem; }
+.search-row input { flex: 1; padding: 10px 14px; font-size: 14px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+.search-row input:focus { outline: none; border-color: #111; }
+.btn { padding: 10px 20px; font-size: 14px; font-weight: 600; border: none; border-radius: 10px; background: #111; color: #fff; cursor: pointer; }
+.btn:hover { opacity: 0.85; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.tabs { display: flex; border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
+.tab { padding: 8px 16px; font-size: 13px; cursor: pointer; border: none; background: none; color: #888; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.active { color: #111; border-bottom: 2px solid #111; font-weight: 600; }
+.panel { display: none; }
+.panel.on { display: block; }
+.sort-row { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.sort-label { font-size: 13px; color: #888; }
+.sbtn { font-size: 12px; padding: 4px 12px; border: 1px solid #ddd; border-radius: 20px; background: none; color: #888; cursor: pointer; }
+.sbtn.on { background: #111; color: #fff; border-color: #111; }
+.card { background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 10px; }
+.card-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; line-height: 1.4; }
+.card-desc { font-size: 13px; color: #555; line-height: 1.5; margin-bottom: 8px; }
+.card-meta { font-size: 12px; color: #2563eb; }
+.pbox { background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 1.25rem; margin-bottom: 12px; }
+.pbox-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+.prow { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+.prow:last-child { border-bottom: none; }
+.pnum { color: #aaa; min-width: 20px; }
+.tag { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 20px; margin: 3px; }
+.tb { background: #dbeafe; color: #1e40af; }
+.tt { background: #d1fae5; color: #065f46; }
+.ta { background: #fef3c7; color: #92400e; }
+.tc { background: #fee2e2; color: #991b1b; }
+.empty { text-align: center; padding: 3rem; color: #aaa; font-size: 14px; }
+.loading { text-align: center; padding: 2rem; color: #888; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="badge">네이버 API 실시간 연결</div>
+    <h1>블로그 트렌드 분석기</h1>
+    <div class="sub">실제 네이버 블로그 데이터로 제목 패턴을 분석해드려요</div>
+  </div>
+  <div class="search-row">
+    <input type="text" id="kw" placeholder="키워드 입력 (예: 과즙세연, 러닝화 추천)" />
+    <button class="btn" id="sbtn" onclick="doSearch()">검색</button>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="sw('results',this)">검색 결과</button>
+    <button class="tab" onclick="sw('patterns',this)">제목 패턴</button>
+    <button class="tab" onclick="sw('keywords',this)">키워드 추출</button>
+  </div>
+  <div id="p-results" class="panel on">
+    <div class="sort-row">
+      <span class="sort-label">정렬:</span>
+      <button class="sbtn on" onclick="setSort('sim',this)">관련도순</button>
+      <button class="sbtn" onclick="setSort('date',this)">최신순</button>
+    </div>
+    <div id="results"><div class="empty">키워드를 입력하고 검색해봐요</div></div>
+  </div>
+  <div id="p-patterns" class="panel"><div id="patterns"><div class="empty">먼저 키워드를 검색해줘요</div></div></div>
+  <div id="p-keywords" class="panel"><div id="keywords"><div class="empty">먼저 키워드를 검색해줘요</div></div></div>
+</div>
+<script>
+let sort='sim', items=[];
+function sw(n,btn){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));btn.classList.add('active');document.getElementById('p-'+n).classList.add('on');}
+function setSort(s,btn){sort=s;document.querySelectorAll('.sbtn').forEach(b=>b.classList.remove('on'));btn.classList.add('on');if(items.length)doSearch();}
+function clean(s){return(s||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');}
+function fmtDate(d){if(!d||d.length<8)return'';return d.slice(0,4)+'.'+d.slice(4,6)+'.'+d.slice(6,8);}
+async function doSearch(){
+  const q=document.getElementById('kw').value.trim();
+  if(!q)return;
+  document.getElementById('results').innerHTML='<div class="loading">검색 중...</div>';
+  document.getElementById('sbtn').disabled=true;
+  document.getElementById('sbtn').textContent='검색 중...';
+  try{
+    const res=await fetch(`/api/naver?query=${encodeURIComponent(q)}&display=10&sort=${sort}`);
+    const data=await res.json();
+    items=data.items||[];
+    if(!items.length){document.getElementById('results').innerHTML='<div class="empty">결과 없음</div>';return;}
+    renderResults(items);analyzePatterns(items);extractKeywords(items);
+  }catch(e){document.getElementById('results').innerHTML='<div class="empty">오류가 발생했어요. 다시 시도해줘요.</div>';}
+  document.getElementById('sbtn').disabled=false;document.getElementById('sbtn').textContent='검색';
+}
+function renderResults(its){document.getElementById('results').innerHTML=its.map(i=>`<div class="card"><div class="card-title">${clean(i.title)}</div><div class="card-desc">${clean(i.description)}</div><div class="card-meta">${i.bloggername||''} · ${fmtDate(i.postdate)}</div></div>`).join('');}
+function analyzePatterns(its){
+  const titles=its.map(i=>clean(i.title));
+  const avg=Math.round(titles.reduce((a,t)=>a+t.length,0)/titles.length);
+  const checks=[['숫자 포함',titles.filter(t=>/\d/.test(t)).length],['후기/리뷰 포함',titles.filter(t=>/후기|리뷰|사용기/.test(t)).length],['추천 포함',titles.filter(t=>/추천|강추/.test(t)).length],['총정리 포함',titles.filter(t=>/총정리|정리|모음/.test(t)).length],['비교형',titles.filter(t=>/vs|비교|차이/.test(t)).length],['질문형',titles.filter(t=>/\?|어떻|뭐가/.test(t)).length]];
+  document.getElementById('patterns').innerHTML=`<div class="pbox"><div class="pbox-title">제목 평균 길이: ${avg}자</div>${checks.map(([k,v],i)=>`<div class="prow"><span class="pnum">${i+1}</span><span style="flex:1">${k}</span><span style="color:#aaa">${v}/${titles.length}개</span></div>`).join('')}</div><div class="pbox"><div class="pbox-title">실제 제목 Top 5</div>${titles.slice(0,5).map((t,i)=>`<div class="prow"><span class="pnum">${i+1}</span><span>${t}</span></div>`).join('')}</div>`;
+}
+function extractKeywords(its){
+  const text=its.map(i=>clean(i.title)+' '+clean(i.description)).join(' ');
+  const stop=new Set(['이','가','을','를','의','에','은','는','그','것','수','등','및','로','와','과','도','만','에서','하다','있다','없다','되다','이다','하는','있는','된','한','할']);
+  const words=text.split(/[\s,·\.\!\?\(\)\[\]""''\/\-]+/).filter(w=>w.length>=2&&!stop.has(w)&&!/^\d+$/.test(w));
+  const freq={};words.forEach(w=>freq[w]=(freq[w]||0)+1);
+  const sorted=Object.entries(freq).filter(([,v])=>v>=2).sort((a,b)=>b[1]-a[1]).slice(0,24);
+  const colors=['tb','tt','ta','tc'];
+  document.getElementById('keywords').innerHTML=`<div class="pbox"><div class="pbox-title">자주 등장하는 키워드</div><div style="margin-top:8px">${sorted.map(([w,c],i)=>`<span class="tag ${colors[i%4]}">#${w} <span style="opacity:.6">${c}</span></span>`).join('')}</div></div>`;
+}
+document.getElementById('kw').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch();});
+</script>
+</body>
+</html>
